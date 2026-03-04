@@ -5,16 +5,25 @@ typealias PlayerID = UUID
 enum AppScreen: Equatable {
     case start
     case mapSelect
+    case connecting(GameConfig)
     case game(GameConfig)
     case summary(MatchStats)
+}
+
+enum MultiplayerMode: Equatable {
+    case none
+    case local   // MultipeerConnectivity
+    case online  // GameKit
 }
 
 struct GameConfig: Equatable {
     let mapType: MapType
     let difficulty: AIDifficulty
+    let multiplayerMode: MultiplayerMode
 }
 
 struct MatchStats: Equatable {
+    let orderedPlayerIDs: [PlayerID]   // spawn order — use for table iteration
     let winCounts: [PlayerID: Int]
     let champion: PlayerID?
     let roundsPlayed: Int
@@ -23,6 +32,7 @@ struct MatchStats: Equatable {
     let avgSurvivalTimes: [PlayerID: TimeInterval]
 
     static let empty = MatchStats(
+        orderedPlayerIDs: [],
         winCounts: [:],
         champion: nil,
         roundsPlayed: 0,

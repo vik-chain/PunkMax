@@ -8,6 +8,12 @@ struct PlayerState: Codable, Equatable {
     var isAlive: Bool
     var trailLength: Float
     var survivalTime: TimeInterval
+    var isJumping: Bool      = false
+    var jumpTimer: Float     = 0      // 0...jumpDuration
+    var jumpCharge: Float    = 1.0    // 0...1.0 (1 = ready)
+    var isBoostActive: Bool  = false
+    var boostTimer: Float    = 0      // 0...boostDuration
+    var boostCharge: Float   = 1.0    // 0...1.0 (1 = ready)
 
     init(position: SIMD3<Float>, heading: Float) {
         self.position = position

@@ -9,7 +9,7 @@ struct SummaryView: View {
     init(stats: MatchStats) {
         self.stats = stats
         self.vm = SummaryViewModel(stats: stats)
-        self.playerIDs = Array(stats.winCounts.keys)
+        self.playerIDs = stats.orderedPlayerIDs
     }
 
     var body: some View {

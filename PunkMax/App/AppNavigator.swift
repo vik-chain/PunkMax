@@ -3,9 +3,18 @@ import Combine
 
 final class AppNavigator: ObservableObject {
     @Published var screen: AppScreen = .start
+    var activeNetworkLayer: (any NetworkingLayer)?
 
     func showMapSelect() {
         screen = .mapSelect
+    }
+
+    func startConnecting(config: GameConfig) {
+        if config.multiplayerMode == .none {
+            screen = .game(config)
+        } else {
+            screen = .connecting(config)
+        }
     }
 
     func startGame(config: GameConfig) {
@@ -22,10 +31,11 @@ final class AppNavigator: ObservableObject {
 
     func goBack() {
         switch screen {
-        case .mapSelect: screen = .start
-        case .game:      screen = .mapSelect
-        case .summary:   screen = .start
-        default:         break
+        case .mapSelect:    screen = .start
+        case .connecting:   screen = .mapSelect
+        case .game:         screen = .mapSelect
+        case .summary:      screen = .start
+        default:            break
         }
     }
 }
@@ -42,6 +52,10 @@ struct AppNavigatorView: View {
 
             case .mapSelect:
                 MapSelectionView()
+                    .transition(.opacity)
+
+            case .connecting(let config):
+                MultiplayerConnectingView(config: config)
                     .transition(.opacity)
 
             case .game(let config):

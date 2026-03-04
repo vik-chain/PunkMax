@@ -7,7 +7,7 @@ final class SummaryViewModel {
 
     init(stats: MatchStats) {
         self.stats = stats
-        self.players = Array(stats.winCounts.keys)
+        self.players = stats.orderedPlayerIDs
     }
 
     var formattedDuration: String {

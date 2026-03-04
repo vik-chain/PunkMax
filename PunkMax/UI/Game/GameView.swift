@@ -19,7 +19,9 @@ struct GameView: View {
         }
         .statusBarHidden(true)
         .onAppear {
-            gameCoordinator.configure(with: config)
+            let networkLayer = navigator.activeNetworkLayer
+            navigator.activeNetworkLayer = nil
+            gameCoordinator.configure(with: config, networkLayer: networkLayer)
             gameCoordinator.onMatchEnded = { stats in
                 navigator.showSummary(stats: stats)
             }
@@ -84,12 +86,18 @@ struct HUDView: View {
                 countdownDisplay
             }
 
-            // Timer bottom-right
+            // Bottom row: boost left, timer center, jump right
             VStack {
                 Spacer()
                 HStack {
+                    boostChargeIndicator
+                        .padding(.leading, 20)
+                        .padding(.bottom, 14)
                     Spacer()
                     timerDisplay
+                        .padding(.bottom, 14)
+                    Spacer()
+                    jumpChargeIndicator
                         .padding(.trailing, 20)
                         .padding(.bottom, 14)
                 }
@@ -119,6 +127,46 @@ struct HUDView: View {
         return Text(String(format: "%d:%02d", minutes, seconds))
             .font(.system(size: 14, weight: .bold, design: .monospaced))
             .foregroundColor(.white.opacity(0.5))
+    }
+
+    private var jumpChargeIndicator: some View {
+        let charge = coordinator.hudJumpCharge
+        let isReady = charge >= 1.0
+        return ZStack {
+            Circle()
+                .stroke(Color.cyan.opacity(0.2), lineWidth: 3)
+                .frame(width: 36, height: 36)
+            Circle()
+                .trim(from: 0, to: CGFloat(charge))
+                .stroke(isReady ? Color.cyan : Color.cyan.opacity(0.6), lineWidth: 3)
+                .frame(width: 36, height: 36)
+                .rotationEffect(.degrees(-90))
+            Image(systemName: "arrow.up.circle.fill")
+                .font(.system(size: 16))
+                .foregroundColor(isReady ? .cyan : .cyan.opacity(0.4))
+        }
+        .neonGlow(color: .cyan, radius: isReady ? 6 : 0)
+    }
+
+    private var boostChargeIndicator: some View {
+        let charge = coordinator.hudBoostCharge
+        let isActive = coordinator.hudIsBoostActive
+        let isReady = charge >= 1.0
+        let color = Color.orange
+        return ZStack {
+            Circle()
+                .stroke(color.opacity(0.2), lineWidth: 3)
+                .frame(width: 36, height: 36)
+            Circle()
+                .trim(from: 0, to: CGFloat(isActive ? 1.0 : charge))
+                .stroke(isActive ? color : (isReady ? color : color.opacity(0.6)), lineWidth: 3)
+                .frame(width: 36, height: 36)
+                .rotationEffect(.degrees(-90))
+            Image(systemName: "bolt.fill")
+                .font(.system(size: 16))
+                .foregroundColor(isActive ? color : (isReady ? color : color.opacity(0.4)))
+        }
+        .neonGlow(color: color, radius: (isReady || isActive) ? 6 : 0)
     }
 
     private var countdownDisplay: some View {

@@ -1,6 +1,12 @@
 import Foundation
 import simd
 
+struct AIDecision {
+    var turnIntent: TurnIntent = .none
+    var jumpIntent: Bool = false
+    var boostIntent: Bool = false
+}
+
 final class AIController {
     let difficulty: AIDifficulty
     private var frameCounter: Int = 0
@@ -14,13 +20,14 @@ final class AIController {
         state: PlayerState,
         grid: SpatialHashGrid,
         map: any MapProtocol
-    ) -> TurnIntent {
-        frameCounter += 1
+    ) -> AIDecision {
+        var decision = AIDecision()
 
-        // Compute new decision when delay expires
+        // Turn: re-evaluated at reactionDelay intervals
+        frameCounter += 1
         if frameCounter >= difficulty.reactionDelay {
             frameCounter = 0
-            pendingIntent = AIBehavior.decide(
+            pendingIntent = AIBehavior.decideTurn(
                 position: state.position,
                 heading: state.heading,
                 grid: grid,
@@ -28,8 +35,13 @@ final class AIController {
                 difficulty: difficulty
             )
         }
+        decision.turnIntent = pendingIntent
 
-        return pendingIntent
+        // Jump and boost: evaluated every frame (time-critical actions)
+        decision.jumpIntent  = AIBehavior.shouldJump(state: state, grid: grid, map: map, difficulty: difficulty)
+        decision.boostIntent = AIBehavior.shouldBoost(state: state, grid: grid, map: map, difficulty: difficulty)
+
+        return decision
     }
 
     func reset() {

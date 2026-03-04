@@ -8,4 +8,6 @@ enum TurnIntent: Int, Codable {
 
 protocol InputProtocol: AnyObject {
     var turnIntent: TurnIntent { get }
+    var jumpIntent: Bool { get }
+    var boostIntent: Bool { get }
 }

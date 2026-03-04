@@ -26,6 +26,9 @@ final class MatchManager: ObservableObject {
 
     func buildStats(players: [any PlayerProtocol]) -> MatchStats {
         let totalDuration = Date().timeIntervalSince(matchStartTime)
+        // Ensure every player has an entry even with 0 wins
+        var fullWinCounts = winCounts
+        for p in players { fullWinCounts[p.id] = fullWinCounts[p.id, default: 0] }
         var trailLengths: [PlayerID: Float] = [:]
         var avgSurvivalTimes: [PlayerID: TimeInterval] = [:]
         for player in players {
@@ -33,7 +36,8 @@ final class MatchManager: ObservableObject {
             avgSurvivalTimes[player.id] = player.state.survivalTime / max(1, Double(roundsPlayed))
         }
         return MatchStats(
-            winCounts: winCounts,
+            orderedPlayerIDs: players.map(\.id),
+            winCounts: fullWinCounts,
             champion: champion,
             roundsPlayed: roundsPlayed,
             totalDuration: totalDuration,

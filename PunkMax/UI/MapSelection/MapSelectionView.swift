@@ -47,11 +47,14 @@ struct MapSelectionView: View {
     }
 
     private var bottomBar: some View {
-        HStack(spacing: 40) {
-            difficultySelector
+        HStack(spacing: 32) {
+            VStack(alignment: .leading, spacing: 16) {
+                difficultySelector
+                multiplayerSelector
+            }
             Spacer()
             FuturisticButton(title: "LAUNCH", color: .cyan, width: 160) {
-                navigator.startGame(config: vm.buildConfig())
+                navigator.startConnecting(config: vm.buildConfig())
             }
         }
         .padding(.horizontal, 40)
@@ -66,6 +69,56 @@ struct MapSelectionView: View {
                 .tracking(3)
             DifficultyPicker(selected: $vm.selectedDifficulty)
         }
+    }
+
+    private var multiplayerSelector: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("MULTIPLAYER")
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundColor(.cyan.opacity(0.6))
+                .tracking(3)
+            MultiplayerPicker(selected: $vm.multiplayerMode)
+        }
+    }
+}
+
+struct MultiplayerPicker: View {
+    @Binding var selected: MultiplayerMode
+
+    private let modes: [(MultiplayerMode, String)] = [
+        (.none,   "SOLO"),
+        (.local,  "LOCAL"),
+        (.online, "ONLINE"),
+    ]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(modes.indices, id: \.self) { i in
+                let (mode, label) = modes[i]
+                modeButton(mode: mode, label: label)
+                if i < modes.count - 1 {
+                    Rectangle()
+                        .fill(Color.cyan.opacity(0.4))
+                        .frame(width: 1, height: 30)
+                }
+            }
+        }
+        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.cyan.opacity(0.5), lineWidth: 1))
+    }
+
+    private func modeButton(mode: MultiplayerMode, label: String) -> some View {
+        let isSelected = selected == mode
+        return Button {
+            selected = mode
+        } label: {
+            Text(label)
+                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                .foregroundColor(isSelected ? .black : .cyan)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(isSelected ? Color.cyan : Color.clear)
+        }
+        .buttonStyle(.plain)
     }
 }
 

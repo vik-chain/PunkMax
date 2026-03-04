@@ -10,8 +10,8 @@ enum Constants {
 
     // Player
     static let playerRadius: Float = 1.0
-    static let playerSpeed: Float = 14.0
-    static let maxPlayerSpeed: Float = 14.0   // constant speed, no accel
+    static let playerSpeed: Float = 22.0
+    static let maxPlayerSpeed: Float = 22.0   // constant speed, no accel
     static let speedAcceleration: Float = 0.0
     static let snapTurnAngle: Float = .pi / 2  // 90° instant turn
 
@@ -21,8 +21,18 @@ enum Constants {
     static let minSegmentLength: Float = 0.15
     static let maxTrailPoints: Int = 10_000
     static let gracePeriodSelf: TimeInterval = 0.0   // queue-based head exclusion replaces time-based self-collision grace
-    static let gracePeriodOther: TimeInterval = 2.0
-    static let safeTrailHeadCount: Int = 30          // last ~4.5 units of trail excluded from grid; prevents false self-collision
+    static let gracePeriodOther: TimeInterval = 0.5  // 0.5s = ~11 units at speed 22; was 2.0
+    static let safeTrailHeadCount: Int = 15          // ~2.25 units excluded from grid; was 30
+
+    // Jump
+    static let jumpHeight: Float        = 8.0   // peak Y above surface
+    static let jumpDuration: Float      = 0.9   // total arc time (seconds)
+    static let jumpRechargeTime: Float  = 15.0  // seconds to fully recharge
+
+    // Boost
+    static let boostDuration: Float        = 3.0    // seconds of boosted speed
+    static let boostRechargeTime: Float    = 15.0   // seconds to fully recharge
+    static let boostSpeedMultiplier: Float = 2.0    // 2× speed while active
 
     // Spatial hash
     static let cellSize: Float = trailWidth

@@ -72,16 +72,66 @@ final class GameEngine {
             }
             lastIntents[player.id] = intent
 
+            // Jump: trigger on leading edge
+            if player.inputSource.jumpIntent && !player.state.isJumping && player.state.jumpCharge >= 1.0 {
+                player.state.isJumping = true
+                player.state.jumpTimer = 0
+                player.state.jumpCharge = 0
+            }
+
+            // Advance jump arc
+            if player.state.isJumping {
+                player.state.jumpTimer += Float(dt)
+                if player.state.jumpTimer >= Constants.jumpDuration {
+                    player.state.isJumping = false
+                    player.state.jumpTimer = 0
+                }
+            }
+
+            // Recharge jump
+            if !player.state.isJumping {
+                player.state.jumpCharge = min(1.0, player.state.jumpCharge + Float(dt) / Constants.jumpRechargeTime)
+            }
+
+            // Boost: trigger on leading edge (human only — AI boostIntent is always false)
+            if player.inputSource.boostIntent && !player.state.isBoostActive && player.state.boostCharge >= 1.0 {
+                player.state.isBoostActive = true
+                player.state.boostTimer = 0
+                player.state.boostCharge = 0
+            }
+
+            // Advance boost timer
+            if player.state.isBoostActive {
+                player.state.boostTimer += Float(dt)
+                if player.state.boostTimer >= Constants.boostDuration {
+                    player.state.isBoostActive = false
+                    player.state.boostTimer = 0
+                }
+            }
+
+            // Recharge boost
+            if !player.state.isBoostActive {
+                player.state.boostCharge = min(1.0, player.state.boostCharge + Float(dt) / Constants.boostRechargeTime)
+            }
+
             // Accelerate
             player.state.speed = min(player.state.speed + Constants.speedAcceleration * Float(dt), Constants.maxPlayerSpeed)
 
-            // Advance position
+            // Advance position (apply boost multiplier when active)
             let forward = player.state.forwardVector
-            player.state.position += forward * player.state.speed * Float(dt)
+            let effectiveSpeed = player.state.isBoostActive
+                ? player.state.speed * Constants.boostSpeedMultiplier
+                : player.state.speed
+            player.state.position += forward * effectiveSpeed * Float(dt)
 
-            // Clamp Y to surface
+            // Y: jump arc or surface clamp
             let surfY = map.surfaceY(at: player.state.position)
-            player.state.position.y = surfY
+            if player.state.isJumping {
+                let t = player.state.jumpTimer / Constants.jumpDuration
+                player.state.position.y = surfY + sin(t * .pi) * Constants.jumpHeight
+            } else {
+                player.state.position.y = surfY
+            }
 
             player.state.survivalTime += dt
         }
@@ -89,8 +139,8 @@ final class GameEngine {
         // Run AI decisions
         for player in players {
             guard player.state.isAlive, let ai = player as? AIPlayer else { continue }
-            let intent = ai.controller.decide(state: ai.state, grid: grid, map: map)
-            ai.aiHandler.set(intent)
+            let decision = ai.controller.decide(state: ai.state, grid: grid, map: map)
+            ai.aiHandler.apply(decision)
         }
 
         // Collision detection — grid contains only OLD trail points, not current position
@@ -110,7 +160,8 @@ final class GameEngine {
         }
 
         // Queue-based delayed grid insertion — last N points never in grid (prevents false self-collision)
-        for player in players where player.state.isAlive {
+        // Trail is suspended while airborne (jump)
+        for player in players where player.state.isAlive && !player.state.isJumping {
             if let trail = trailDatas[player.id] {
                 let added = trail.tryAppend(player.state.position)
                 if added {

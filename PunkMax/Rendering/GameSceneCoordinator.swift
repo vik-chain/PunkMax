@@ -13,12 +13,17 @@ final class GameSceneCoordinator: NSObject, ObservableObject {
     @Published var hudAliveCount: Int = 4
     @Published var hudRoundTime: Double = 0
     @Published var hudScores: [Int] = [0, 0, 0, 0]  // wins per player, indexed by spawn order
+    @Published var hudJumpCharge: Float = 1.0         // human player jump charge (0...1)
+    @Published var hudBoostCharge: Float = 1.0        // human player boost charge (0...1)
+    @Published var hudIsBoostActive: Bool = false
 
     // MARK: - Game state (render thread — single-threaded game loop)
     nonisolated(unsafe) var scene: SCNScene = SCNScene()
     nonisolated(unsafe) var engine: GameEngine
     nonisolated(unsafe) var matchManager: MatchManager = MatchManager()
     nonisolated(unsafe) var roundManager: RoundManager!
+    nonisolated(unsafe) private var activeNetworkLayer: (any NetworkingLayer)?
+    nonisolated(unsafe) private var remotePlayer: RemotePlayer?
 
     nonisolated(unsafe) private var trailRenderer: TrailRenderer!
     nonisolated(unsafe) private var explosionSystem: ExplosionSystem!
@@ -43,12 +48,17 @@ final class GameSceneCoordinator: NSObject, ObservableObject {
 
     // MARK: - Configure for a game session
 
-    nonisolated func configure(with config: GameConfig) {
+    nonisolated func configure(with config: GameConfig, networkLayer: (any NetworkingLayer)? = nil) {
         let map = MapFactory.make(mapType: config.mapType)
         engine = GameEngine(map: map)
         roundManager = RoundManager(engine: engine)
         matchManager.reset()
         lastUpdateTime = 0
+
+        // Use pre-connected layer from connecting screen if provided
+        if let networkLayer {
+            activeNetworkLayer = networkLayer
+        }
 
         // Clear existing scene (keeps same SCNScene reference so SCNView stays valid)
         scene.rootNode.childNodes.forEach { $0.removeFromParentNode() }
@@ -121,14 +131,44 @@ final class GameSceneCoordinator: NSObject, ObservableObject {
         humanPlayer = human
         newPlayers.append(human)
 
-        for i in 1..<4 {
-            let ai = AIPlayer(
-                spawnPoint: spawnPoints[i % spawnPoints.count],
-                spawnHeading: spawnHeadings[i % spawnHeadings.count],
-                color: Constants.playerColors[i % Constants.playerColors.count],
-                difficulty: config.difficulty
+        if config.multiplayerMode != .none {
+            // Slot 1: remote human player driven by network
+            let remote = RemotePlayer(
+                spawnPoint: spawnPoints[1 % spawnPoints.count],
+                spawnHeading: spawnHeadings[1 % spawnHeadings.count],
+                color: Constants.playerColors[1 % Constants.playerColors.count]
             )
-            newPlayers.append(ai)
+            remotePlayer = remote
+            newPlayers.append(remote)
+            // Slots 2–3: AI
+            for i in 2..<4 {
+                newPlayers.append(AIPlayer(
+                    spawnPoint: spawnPoints[i % spawnPoints.count],
+                    spawnHeading: spawnHeadings[i % spawnHeadings.count],
+                    color: Constants.playerColors[i % Constants.playerColors.count],
+                    difficulty: config.difficulty
+                ))
+            }
+            // Wire transport — use pre-connected layer if already set by connecting screen
+            if activeNetworkLayer == nil {
+                switch config.multiplayerMode {
+                case .local:  activeNetworkLayer = MCNetworkingLayer()
+                case .online: activeNetworkLayer = GKNetworkingLayer()
+                case .none:   break
+                }
+            }
+        } else {
+            remotePlayer = nil
+            activeNetworkLayer = nil
+            for i in 1..<4 {
+                let ai = AIPlayer(
+                    spawnPoint: spawnPoints[i % spawnPoints.count],
+                    spawnHeading: spawnHeadings[i % spawnHeadings.count],
+                    color: Constants.playerColors[i % Constants.playerColors.count],
+                    difficulty: config.difficulty
+                )
+                newPlayers.append(ai)
+            }
         }
 
         players = newPlayers
@@ -206,6 +246,24 @@ final class GameSceneCoordinator: NSObject, ObservableObject {
     // MARK: - Game loop (called from render thread)
 
     nonisolated func update(deltaTime dt: TimeInterval) {
+        // Drain network input → remote player
+        if let net = activeNetworkLayer, let remote = remotePlayer {
+            for snapshot in net.receiveSnapshots() where snapshot.playerID == remote.id {
+                remote.applySnapshot(snapshot)
+            }
+        }
+        // Send local input to network
+        if let net = activeNetworkLayer, let human = humanPlayer {
+            let snapshot = InputSnapshot(
+                playerID: human.id,
+                turnIntent: human.inputSource.turnIntent,
+                jumpIntent: human.inputSource.jumpIntent,
+                boostIntent: human.inputSource.boostIntent,
+                frameTimestamp: engine.roundTime
+            )
+            net.sendInputSnapshot(snapshot)
+        }
+
         roundManager.tick(deltaTime: dt)
         engine.tick(deltaTime: dt)
         applyState()
@@ -221,9 +279,15 @@ final class GameSceneCoordinator: NSObject, ObservableObject {
 
         let aliveCount = engine.alivePlayers.count
         let roundTime = engine.roundTime
+        let jumpCharge = humanPlayer?.state.jumpCharge ?? 1.0
+        let boostCharge = humanPlayer?.state.boostCharge ?? 1.0
+        let isBoostActive = humanPlayer?.state.isBoostActive ?? false
         DispatchQueue.main.async { [weak self] in
             self?.hudRoundTime = roundTime
             self?.hudAliveCount = aliveCount
+            self?.hudJumpCharge = jumpCharge
+            self?.hudBoostCharge = boostCharge
+            self?.hudIsBoostActive = isBoostActive
         }
     }
 

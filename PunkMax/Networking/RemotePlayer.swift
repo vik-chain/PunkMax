@@ -19,11 +19,17 @@ final class RemotePlayer: PlayerProtocol {
     }
 
     func applySnapshot(_ snapshot: InputSnapshot) {
-        remoteInput.set(snapshot.turnIntent)
+        remoteInput.set(turnIntent: snapshot.turnIntent, jumpIntent: snapshot.jumpIntent, boostIntent: snapshot.boostIntent)
     }
 }
 
 private final class RemoteInputHandler: InputProtocol {
     private(set) var turnIntent: TurnIntent = .none
-    func set(_ intent: TurnIntent) { turnIntent = intent }
+    private(set) var jumpIntent: Bool = false
+    private(set) var boostIntent: Bool = false
+    func set(turnIntent: TurnIntent, jumpIntent: Bool, boostIntent: Bool) {
+        self.turnIntent = turnIntent
+        self.jumpIntent = jumpIntent
+        self.boostIntent = boostIntent
+    }
 }
