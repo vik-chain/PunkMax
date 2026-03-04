@@ -1,0 +1,167 @@
+import SwiftUI
+import SceneKit
+import UIKit
+
+struct GameView: View {
+    let config: GameConfig
+    @EnvironmentObject var navigator: AppNavigator
+    @StateObject private var gameCoordinator = GameSceneCoordinator()
+
+    var body: some View {
+        ZStack {
+            SceneKitView(coordinator: gameCoordinator)
+                .ignoresSafeArea()
+
+            TouchInputOverlay(coordinator: gameCoordinator)
+                .ignoresSafeArea()
+
+            HUDView(coordinator: gameCoordinator)
+        }
+        .statusBarHidden(true)
+        .onAppear {
+            gameCoordinator.configure(with: config)
+            gameCoordinator.onMatchEnded = { stats in
+                navigator.showSummary(stats: stats)
+            }
+        }
+        .onDisappear {
+            AudioManager.shared.stopAll()
+        }
+    }
+}
+
+// MARK: - Touch Input Overlay
+
+struct TouchInputOverlay: UIViewRepresentable {
+    let coordinator: GameSceneCoordinator
+
+    func makeUIView(context: Context) -> TouchView {
+        let view = TouchView()
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = true
+        view.touchCoordinator = coordinator
+        return view
+    }
+
+    func updateUIView(_ uiView: TouchView, context: Context) {}
+}
+
+final class TouchView: UIView {
+    weak var touchCoordinator: GameSceneCoordinator?
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        touches.forEach { touchCoordinator?.handleTouchBegan($0, in: self) }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        touches.forEach { touchCoordinator?.handleTouchMoved($0, in: self) }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        touches.forEach { touchCoordinator?.handleTouchEnded($0, in: self) }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        touches.forEach { touchCoordinator?.handleTouchCancelled($0, in: self) }
+    }
+}
+
+// MARK: - HUD
+
+struct HUDView: View {
+    @ObservedObject var coordinator: GameSceneCoordinator
+
+    var body: some View {
+        ZStack {
+            // Score chips along top-left
+            VStack {
+                scoreBar
+                Spacer()
+            }
+
+            // Countdown in center
+            if coordinator.hudIsCountingDown {
+                countdownDisplay
+            }
+
+            // Timer bottom-right
+            VStack {
+                Spacer()
+                HStack {
+                    Spacer()
+                    timerDisplay
+                        .padding(.trailing, 20)
+                        .padding(.bottom, 14)
+                }
+            }
+        }
+    }
+
+    private var scoreBar: some View {
+        HStack(spacing: 10) {
+            ForEach(0..<4, id: \.self) { i in
+                PlayerScoreChip(
+                    index: i,
+                    wins: i < coordinator.hudScores.count ? coordinator.hudScores[i] : 0,
+                    isHuman: i == 0
+                )
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+    }
+
+    private var timerDisplay: some View {
+        let remaining = max(0, Constants.roundDuration - coordinator.hudRoundTime)
+        let minutes = Int(remaining) / 60
+        let seconds = Int(remaining) % 60
+        return Text(String(format: "%d:%02d", minutes, seconds))
+            .font(.system(size: 14, weight: .bold, design: .monospaced))
+            .foregroundColor(.white.opacity(0.5))
+    }
+
+    private var countdownDisplay: some View {
+        Text("\(coordinator.hudCountdown)")
+            .font(.system(size: 96, weight: .black, design: .monospaced))
+            .foregroundColor(.cyan)
+            .neonGlow(color: .cyan, radius: 24)
+            .animation(.easeOut(duration: 0.3), value: coordinator.hudCountdown)
+    }
+}
+
+// MARK: - Player Score Chip
+
+struct PlayerScoreChip: View {
+    let index: Int
+    let wins: Int
+    let isHuman: Bool
+
+    private var chipColor: Color {
+        Color(uiColor: Constants.playerColors[index % Constants.playerColors.count])
+    }
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(chipColor)
+                .frame(width: 7, height: 7)
+            Text(isHuman ? "YOU" : "AI\(index)")
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundColor(chipColor)
+            // Win pips
+            HStack(spacing: 3) {
+                ForEach(0..<Constants.winsToWin, id: \.self) { w in
+                    Circle()
+                        .fill(w < wins ? chipColor : chipColor.opacity(0.2))
+                        .frame(width: 6, height: 6)
+                }
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(chipColor.opacity(0.1))
+        .clipShape(Capsule())
+        .overlay(Capsule().strokeBorder(chipColor.opacity(0.3), lineWidth: 1))
+    }
+}

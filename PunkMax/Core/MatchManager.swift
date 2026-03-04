@@ -1,0 +1,51 @@
+import Foundation
+import Combine
+
+final class MatchManager: ObservableObject {
+    private(set) var winCounts: [PlayerID: Int] = [:]
+    private(set) var roundsPlayed: Int = 0
+    private(set) var matchStartTime: Date = Date()
+    private(set) var champion: PlayerID?
+
+    let winsToWin: Int = Constants.winsToWin
+
+    var isMatchOver: Bool { champion != nil }
+
+    func recordRoundResult(_ outcome: RoundOutcome) {
+        roundsPlayed += 1
+        switch outcome {
+        case .winner(let id):
+            winCounts[id, default: 0] += 1
+            if winCounts[id]! >= winsToWin {
+                champion = id
+            }
+        case .tie, .inProgress:
+            break
+        }
+    }
+
+    func buildStats(players: [any PlayerProtocol]) -> MatchStats {
+        let totalDuration = Date().timeIntervalSince(matchStartTime)
+        var trailLengths: [PlayerID: Float] = [:]
+        var avgSurvivalTimes: [PlayerID: TimeInterval] = [:]
+        for player in players {
+            trailLengths[player.id] = player.state.trailLength
+            avgSurvivalTimes[player.id] = player.state.survivalTime / max(1, Double(roundsPlayed))
+        }
+        return MatchStats(
+            winCounts: winCounts,
+            champion: champion,
+            roundsPlayed: roundsPlayed,
+            totalDuration: totalDuration,
+            trailLengths: trailLengths,
+            avgSurvivalTimes: avgSurvivalTimes
+        )
+    }
+
+    func reset() {
+        winCounts = [:]
+        roundsPlayed = 0
+        matchStartTime = Date()
+        champion = nil
+    }
+}

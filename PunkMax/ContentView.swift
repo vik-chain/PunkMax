@@ -2,23 +2,11 @@
 //  ContentView.swift
 //  PunkMax
 //
-//  Created by Vikram Pandian on 3/3/26.
+//  Replaced by AppNavigatorView — this file is unused.
+//  Entry point is PunkMaxApp.swift → AppNavigatorView.
 //
 
 import SwiftUI
 
-struct ContentView: View {
-    var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
-        }
-        .padding()
-    }
-}
-
-#Preview {
-    ContentView()
-}
+// Kept as placeholder to avoid Xcode warnings.
+// All navigation is handled by AppNavigatorView in App/AppNavigator.swift.
