@@ -43,7 +43,7 @@ struct MapSelectionView: View {
     // MARK: - Settings rows
 
     private var settingsBlock: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 18) {
             SettingRow(label: "MATCH") {
                 MatchLengthPicker(selected: $vm.matchLength)
             }
@@ -75,14 +75,12 @@ private struct SettingRow<Picker: View>: View {
     @ViewBuilder let picker: () -> Picker
 
     var body: some View {
-        HStack(spacing: 24) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(label)
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundColor(.cyan.opacity(0.6))
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .foregroundColor(.cyan.opacity(0.55))
                 .tracking(3)
-                .frame(width: 90, alignment: .leading)
             picker()
-            Spacer()
         }
     }
 }
@@ -109,7 +107,7 @@ struct MatchLengthPicker: View {
             selected = length
         } label: {
             Text(length.rawValue.uppercased())
-                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
                 .foregroundColor(isSelected ? .black : .cyan)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)

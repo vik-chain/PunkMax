@@ -27,6 +27,7 @@ final class RoundManager {
     func startCountdown() {
         countdownRemaining = Constants.betweenRoundDelay
         phase = .countdown(countdownRemaining)
+        onCountdownTick?(Int(ceil(countdownRemaining)))  // immediately show "3"
     }
 
     func tick(deltaTime dt: TimeInterval) {

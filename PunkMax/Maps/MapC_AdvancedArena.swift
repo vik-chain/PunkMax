@@ -2,243 +2,117 @@ import SceneKit
 import UIKit
 import simd
 
-/// Map C — Vortex Star Arena
-/// 6-arm star layout radiating from a raised central hexagonal hub.
-/// Each arm is slightly twisted (vortex effect). Void pits between arms are lethal.
+/// Map C — Diamond Arena
+/// Manhattan-diamond play area (|x| + |z| < 71). Four diagonal walls connect the tips.
+/// Players spawn on interior cardinal edges facing center.
 final class MapC_AdvancedArena: MapProtocol {
     let mapType: MapType = .advancedArena
 
-    // 4 spawn points at inner section of arms 0, 5, 1, 3 (~60% of arm length from hub)
     let spawnPoints: [SIMD3<Float>] = [
-        SIMD3<Float>(  0,   0,  65),   // arm 0 (south)
-        SIMD3<Float>(-56,   0,  32),   // arm 5 (south-west)
-        SIMD3<Float>( 56,   0,  32),   // arm 1 (south-east)
-        SIMD3<Float>(  0,   0, -65),   // arm 3 (north)
+        SIMD3<Float>(  0, 0, -48),  // North interior
+        SIMD3<Float>(  0, 0,  48),  // South interior
+        SIMD3<Float>( 48, 0,   0),  // East interior
+        SIMD3<Float>(-48, 0,   0),  // West interior
     ]
     let spawnHeadings: [Float] = [
-        Float.pi,         // south → face north
-        Float.pi / 2,     // south-west → face east
-        -Float.pi / 2,    // south-east → face west
-        0,                // north → face south
+        0,              // North → face +Z (toward center)
+        Float.pi,       // South → face -Z (toward center)
+        -Float.pi / 2,  // East  → face -X (toward center)
+        Float.pi / 2,   // West  → face +X (toward center)
     ]
 
-    // Hub geometry
-    private let hubRadius: Float  = 22.0   // was 15
-    private let hubHeight: Float  = 3.0
-
-    // Arm geometry
-    private let armLength: Float  = 70.0   // was 40
-    private let armWidth: Float   = 22.0   // was 16
-    private let armHeight: Float  = 1.5
-    private let armCount: Int     = 6
-    private let vortexTwistDeg: Float = 15.0
-
-    // MARK: - MapProtocol
-
-    func buildScene(into rootNode: SCNNode) {
-        // Base floor (dark void)
-        let floorGeo = SCNFloor()
-        floorGeo.reflectivity = 0.04
-        floorGeo.firstMaterial?.diffuse.contents = UIColor(white: 0.03, alpha: 1)
-        rootNode.addChildNode(SCNNode(geometry: floorGeo))
-
-        // Central hexagonal hub
-        buildHub(into: rootNode)
-
-        // 6 arms + side walls per arm
-        for i in 0..<armCount {
-            buildArm(index: i, into: rootNode)
-            buildArmWalls(index: i, into: rootNode)
-        }
-
-        // Void pit panels between arms (visual recessed floor)
-        for i in 0..<armCount {
-            buildVoidPit(index: i, into: rootNode)
-        }
-    }
+    private let diamondHalf: Float = 70.0
 
     func isInBounds(_ position: SIMD3<Float>) -> Bool {
-        let dist2D = sqrt(position.x * position.x + position.z * position.z)
-        if dist2D < hubRadius + 2.0 { return true }
-        for i in 0..<armCount {
-            if isOnArm(i, position: position) { return true }
-        }
-        return false
+        return abs(position.x) + abs(position.z) < diamondHalf - Constants.playerRadius - 0.1
     }
 
-    func surfaceY(at position: SIMD3<Float>) -> Float {
-        let dist2D = sqrt(position.x * position.x + position.z * position.z)
-        if dist2D < hubRadius { return hubHeight }
-        for i in 0..<armCount {
-            if isOnArm(i, position: position) { return armHeight }
-        }
-        return 0.0
+    func buildScene(into rootNode: SCNNode) {
+        buildFloor(into: rootNode)
+        buildDiamondWalls(into: rootNode)
+        buildGridLines(into: rootNode)
     }
 
-    // MARK: - Hub
+    // MARK: - Floor
 
-    private func buildHub(into root: SCNNode) {
-        let tileW: Float = hubRadius * 1.0
-        let tileD: Float = hubRadius * 0.58
-        for i in 0..<6 {
-            let angle = Float(i) * .pi / 3.0
-            let geo = SCNBox(width: CGFloat(tileW), height: CGFloat(hubHeight),
-                             length: CGFloat(tileD), chamferRadius: 0.05)
-            applyPlatformMaterial(to: geo, emission: UIColor(red: 0.0, green: 0.5, blue: 1.0, alpha: 0.4))
+    private func buildFloor(into root: SCNNode) {
+        let floorGeo = SCNFloor()
+        floorGeo.reflectivity = 0.05
+        floorGeo.firstMaterial?.diffuse.contents = UIColor(red: 0.03, green: 0.03, blue: 0.05, alpha: 1)
+        root.addChildNode(SCNNode(geometry: floorGeo))
+    }
+
+    // MARK: - 4 diagonal walls connecting diamond tips
+
+    private func buildDiamondWalls(into root: SCNNode) {
+        let tip = diamondHalf
+        // Distance between adjacent tips: sqrt(tip² + tip²) = tip * sqrt(2)
+        let wallLength = tip * sqrt(2.0)
+
+        // Each wall: midpoint between two adjacent tips, rotated ±45°
+        // Tips: N(0,0,-70), E(70,0,0), S(0,0,70), W(-70,0,0)
+        let configs: [(Float, Float, Float)] = [
+            // (midX, midZ, eulerY)
+            ( tip / 2, -tip / 2, -Float.pi / 4),  // NE wall: N→E
+            ( tip / 2,  tip / 2,  Float.pi / 4),  // SE wall: E→S
+            (-tip / 2,  tip / 2, -Float.pi / 4),  // SW wall: S→W
+            (-tip / 2, -tip / 2,  Float.pi / 4),  // NW wall: W→N
+        ]
+        let wallColor = UIColor(red: 0.0, green: 0.6, blue: 1.0, alpha: 0.5)
+        let emitColor = UIColor(red: 0.0, green: 0.4, blue: 1.0, alpha: 1.0)
+
+        for (x, z, ey) in configs {
+            let geo = SCNBox(width: CGFloat(wallLength),
+                             height: CGFloat(Constants.wallHeight),
+                             length: CGFloat(Constants.wallThickness),
+                             chamferRadius: 0)
+            let mat = SCNMaterial()
+            mat.diffuse.contents  = wallColor
+            mat.emission.contents = emitColor
+            mat.transparency = 0.45
+            mat.isDoubleSided = true
+            geo.firstMaterial = mat
             let node = SCNNode(geometry: geo)
-            node.position = SCNVector3(0, hubHeight / 2, 0)
-            node.eulerAngles.y = angle
+            node.position = SCNVector3(x, Constants.wallHeight / 2, z)
+            node.eulerAngles.y = ey
             root.addChildNode(node)
         }
-        let capGeo = SCNBox(width: CGFloat(hubRadius * 0.6), height: CGFloat(hubHeight),
-                            length: CGFloat(hubRadius * 0.6), chamferRadius: 0.1)
-        applyPlatformMaterial(to: capGeo, emission: UIColor(red: 0.0, green: 0.6, blue: 1.0, alpha: 0.5))
-        let capNode = SCNNode(geometry: capGeo)
-        capNode.position = SCNVector3(0, hubHeight / 2, 0)
-        root.addChildNode(capNode)
 
-        let ringGeo = SCNTorus(ringRadius: CGFloat(hubRadius - 0.5), pipeRadius: 0.3)
-        let ringMat = SCNMaterial()
-        ringMat.diffuse.contents = UIColor(red: 0.0, green: 0.7, blue: 1.0, alpha: 1.0)
-        ringMat.emission.contents = UIColor(red: 0.0, green: 0.7, blue: 1.0, alpha: 1.0)
-        ringGeo.firstMaterial = ringMat
-        let ringNode = SCNNode(geometry: ringGeo)
-        ringNode.position = SCNVector3(0, hubHeight + 0.3, 0)
-        root.addChildNode(ringNode)
-    }
-
-    // MARK: - Arms
-
-    private func armBaseAngle(_ index: Int) -> Float {
-        return Float(index) * (.pi * 2.0 / Float(armCount))
-    }
-
-    private func armCenterPosition(_ index: Int) -> SIMD3<Float> {
-        let baseAngle = armBaseAngle(index)
-        let midAngle = baseAngle + vortexTwistDeg / 2.0 * .pi / 180.0
-        let dist = hubRadius + armLength / 2.0
-        return SIMD3<Float>(sin(midAngle) * dist, 0, cos(midAngle) * dist)
-    }
-
-    private func buildArm(index: Int, into root: SCNNode) {
-        let baseAngle = armBaseAngle(index)
-        let rotAngle = baseAngle + vortexTwistDeg / 2.0 * .pi / 180.0
-
-        let geo = SCNBox(width: CGFloat(armWidth), height: CGFloat(armHeight),
-                         length: CGFloat(armLength), chamferRadius: 0.05)
-        applyPlatformMaterial(to: geo, emission: UIColor(red: 0.0, green: 0.35, blue: 0.8, alpha: 0.35))
-        let node = SCNNode(geometry: geo)
-        let center = armCenterPosition(index)
-        node.position = SCNVector3(center.x, armHeight / 2, center.z)
-        node.eulerAngles.y = rotAngle
-        root.addChildNode(node)
-
-        // Glowing center strip along arm length
-        let edgeGeo = SCNBox(width: 0.2, height: 0.15, length: CGFloat(armLength), chamferRadius: 0)
-        let edgeMat = SCNMaterial()
-        edgeMat.diffuse.contents = UIColor(red: 0.0, green: 0.6, blue: 1.0, alpha: 1.0)
-        edgeMat.emission.contents = UIColor(red: 0.0, green: 0.5, blue: 1.0, alpha: 1.0)
-        edgeGeo.firstMaterial = edgeMat
-        let edgeNode = SCNNode(geometry: edgeGeo)
-        edgeNode.position = SCNVector3(center.x, armHeight + 0.1, center.z)
-        edgeNode.eulerAngles.y = rotAngle
-        root.addChildNode(edgeNode)
-    }
-
-    // MARK: - Arm kill walls
-
-    private func buildArmWalls(index: Int, into root: SCNNode) {
-        let baseAngle = armBaseAngle(index)
-        let rotAngle = baseAngle + vortexTwistDeg / 2.0 * .pi / 180.0
-        let center = armCenterPosition(index)
-        let cosA = cos(rotAngle)
-        let sinA = sin(rotAngle)
-
-        // Two side walls along arm length edges (offset in SceneKit local X)
-        let sideOffsets: [Float] = [-armWidth / 2, armWidth / 2]
-        for offset in sideOffsets {
-            // SceneKit local X in world: (cos(rotAngle), 0, -sin(rotAngle))
-            let wx = center.x + offset * cosA
-            let wz = center.z - offset * sinA
-
-            let wallGeo = SCNBox(width: CGFloat(Constants.wallThickness),
-                                 height: CGFloat(Constants.wallHeight),
-                                 length: CGFloat(armLength), chamferRadius: 0)
-            applyWallMaterial(to: wallGeo)
-            let wallNode = SCNNode(geometry: wallGeo)
-            wallNode.position = SCNVector3(wx, Constants.wallHeight / 2, wz)
-            wallNode.eulerAngles.y = rotAngle
-            root.addChildNode(wallNode)
+        // Corner tip markers
+        for (tx, tz): (Float, Float) in [(0, -tip), (tip, 0), (0, tip), (-tip, 0)] {
+            let markerGeo = SCNBox(width: 2, height: CGFloat(Constants.wallHeight + 2), length: 2, chamferRadius: 0.2)
+            let markerMat = SCNMaterial()
+            markerMat.diffuse.contents  = UIColor(red: 0.0, green: 0.1, blue: 0.2, alpha: 1)
+            markerMat.emission.contents = UIColor(red: 0.0, green: 0.8, blue: 1.0, alpha: 0.8)
+            markerGeo.firstMaterial = markerMat
+            let markerNode = SCNNode(geometry: markerGeo)
+            markerNode.position = SCNVector3(tx, (Constants.wallHeight + 2) / 2, tz)
+            root.addChildNode(markerNode)
         }
-
-        // End-cap wall at arm tip (SceneKit local Z direction: (sin(rotAngle), 0, cos(rotAngle)))
-        let tipX = center.x + sinA * armLength / 2
-        let tipZ = center.z + cosA * armLength / 2
-        let capGeo = SCNBox(width: CGFloat(armWidth),
-                            height: CGFloat(Constants.wallHeight),
-                            length: CGFloat(Constants.wallThickness), chamferRadius: 0)
-        applyWallMaterial(to: capGeo)
-        let capNode = SCNNode(geometry: capGeo)
-        capNode.position = SCNVector3(tipX, Constants.wallHeight / 2, tipZ)
-        capNode.eulerAngles.y = rotAngle
-        root.addChildNode(capNode)
     }
 
-    // MARK: - Void pits
+    // MARK: - Grid lines
 
-    private func buildVoidPit(index: Int, into root: SCNNode) {
-        let angle0 = armBaseAngle(index)
-        let angle1 = armBaseAngle((index + 1) % armCount)
-        let midAngle = (angle0 + angle1) / 2.0
-        let dist: Float = hubRadius + armLength * 0.45
-        let px = sin(midAngle) * dist
-        let pz = cos(midAngle) * dist
-
-        let pitSize = armLength * 0.55
-        let pitGeo = SCNBox(width: CGFloat(pitSize), height: 0.4,
-                            length: CGFloat(pitSize * 0.7), chamferRadius: 0)
-        let pitMat = SCNMaterial()
-        pitMat.diffuse.contents = UIColor(red: 0.02, green: 0.0, blue: 0.04, alpha: 1.0)
-        pitMat.emission.contents = UIColor(red: 0.1, green: 0.0, blue: 0.2, alpha: 0.3)
-        pitGeo.firstMaterial = pitMat
-        let pitNode = SCNNode(geometry: pitGeo)
-        pitNode.position = SCNVector3(px, -0.3, pz)
-        pitNode.eulerAngles.y = midAngle
-        root.addChildNode(pitNode)
+    private func buildGridLines(into root: SCNNode) {
+        let color = UIColor(red: 0.0, green: 0.4, blue: 0.7, alpha: 0.12)
+        let step: Float = 20.0
+        var offset: Float = -diamondHalf
+        while offset <= diamondHalf {
+            addLine(from: SIMD3<Float>(offset, 0.01, -diamondHalf),
+                    to:   SIMD3<Float>(offset, 0.01,  diamondHalf),
+                    color: color, parent: root)
+            addLine(from: SIMD3<Float>(-diamondHalf, 0.01, offset),
+                    to:   SIMD3<Float>( diamondHalf, 0.01, offset),
+                    color: color, parent: root)
+            offset += step
+        }
     }
 
-    // MARK: - Arm membership test
-
-    private func isOnArm(_ index: Int, position: SIMD3<Float>) -> Bool {
-        let center = armCenterPosition(index)
-        let rotAngle = armBaseAngle(index) + vortexTwistDeg / 2.0 * .pi / 180.0
-        let dx = position.x - center.x
-        let dz = position.z - center.z
-        let cosA = cos(-rotAngle)
-        let sinA = sin(-rotAngle)
-        let localX = dx * cosA - dz * sinA
-        let localZ = dx * sinA + dz * cosA
-        return abs(localX) < armWidth / 2 - Constants.playerRadius && abs(localZ) < armLength / 2 + 1.0
-    }
-
-    // MARK: - Shared helpers
-
-    private func applyWallMaterial(to geometry: SCNGeometry) {
-        let mat = SCNMaterial()
-        mat.diffuse.contents = UIColor(red: 0.0, green: 0.5, blue: 0.9, alpha: 0.4)
-        mat.emission.contents = UIColor(red: 0.0, green: 0.3, blue: 0.8, alpha: 1.0)
-        mat.transparency = 0.5
-        mat.isDoubleSided = true
-        geometry.firstMaterial = mat
-    }
-
-    private func applyPlatformMaterial(to geometry: SCNGeometry, emission: UIColor) {
-        let mat = SCNMaterial()
-        mat.diffuse.contents = UIColor(red: 0.06, green: 0.07, blue: 0.12, alpha: 1.0)
-        mat.emission.contents = emission
-        mat.metalness.contents = 0.7
-        mat.roughness.contents = 0.3
-        mat.lightingModel = .physicallyBased
-        geometry.firstMaterial = mat
+    private func addLine(from a: SIMD3<Float>, to b: SIMD3<Float>, color: UIColor, parent: SCNNode) {
+        let source  = SCNGeometrySource(vertices: [SCNVector3(a.x, a.y, a.z), SCNVector3(b.x, b.y, b.z)])
+        let element = SCNGeometryElement(indices: [Int32(0), Int32(1)], primitiveType: .line)
+        let geo = SCNGeometry(sources: [source], elements: [element])
+        geo.firstMaterial?.diffuse.contents = color
+        parent.addChildNode(SCNNode(geometry: geo))
     }
 }

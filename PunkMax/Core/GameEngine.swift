@@ -159,12 +159,12 @@ final class GameEngine {
             }
         }
 
-        // Queue-based delayed grid insertion — last N points never in grid (prevents false self-collision)
-        // Trail is suspended while airborne (jump)
-        for player in players where player.state.isAlive && !player.state.isJumping {
+        // Visual trail always follows player arc (including jumps).
+        // Only insert into collision grid when grounded — airborne trail points are visible but not collideable.
+        for player in players where player.state.isAlive {
             if let trail = trailDatas[player.id] {
                 let added = trail.tryAppend(player.state.position)
-                if added {
+                if added && !player.state.isJumping {
                     var pending = pendingTrailPoints[player.id] ?? []
                     pending.append(player.state.position)
                     if pending.count > Constants.safeTrailHeadCount {

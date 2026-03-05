@@ -11,16 +11,25 @@ enum MapType: String, CaseIterable, Codable, Identifiable, Equatable {
 
     var id: String { rawValue }
 
-    var displayName: String { rawValue }
+    var displayName: String {
+        switch self {
+        case .baseArena:     return "Square"
+        case .circularArena: return "Circle"
+        case .advancedArena: return "Diamond"
+        case .gridLock:      return "Cross"
+        case .bullseye:      return "Gauntlet"
+        case .divide:        return "Archipelago"
+        }
+    }
 
     var description: String {
         switch self {
         case .baseArena:     return "Classic square grid. No obstacles."
-        case .circularArena: return "Close quarters. Start together, survive the crossfire."
-        case .advancedArena: return "Platforms, ramps, and obstacles."
-        case .gridLock:      return "Four chambers. One courtyard. No mercy."
-        case .bullseye:      return "Orbit the void or fall into it."
-        case .divide:        return "Two sides. One gap. Cross at your own risk."
+        case .circularArena: return "Close quarters. Circular walls, no corners."
+        case .advancedArena: return "Four corners, no mercy."
+        case .gridLock:      return "Four rooms, one gateway."
+        case .bullseye:      return "Start inside. Break out."
+        case .divide:        return "Jump or fall into the void."
         }
     }
 
@@ -28,10 +37,10 @@ enum MapType: String, CaseIterable, Codable, Identifiable, Equatable {
         switch self {
         case .baseArena:     return "square"
         case .circularArena: return "scope"
-        case .advancedArena: return "square.3.layers.3d"
-        case .gridLock:      return "square.grid.2x2"
-        case .bullseye:      return "target"
-        case .divide:        return "rectangle.split.2x1"
+        case .advancedArena: return "diamond"
+        case .gridLock:      return "plus.square"
+        case .bullseye:      return "square.dashed.inset.filled"
+        case .divide:        return "water.waves"
         }
     }
 }

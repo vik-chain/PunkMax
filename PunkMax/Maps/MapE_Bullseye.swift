@@ -2,155 +2,155 @@ import SceneKit
 import UIKit
 import simd
 
-/// Map E — Bullseye
-/// 140×140 outer frame with a 42×42 inner void kill zone at center.
-/// Players orbit the void; entering it is instant death.
+/// Map E — Gauntlet
+/// 140×140 outer arena with a concentric inner square at ±35, each wall split by 24-unit gaps.
+/// Players spawn near center and must navigate outward through the inner ring gaps.
 final class MapE_Bullseye: MapProtocol {
     let mapType: MapType = .bullseye
 
-    // Spawn mid-frame on each side, facing tangentially (clockwise orbit)
+    // Spawn just inside the inner ring, facing outward
     let spawnPoints: [SIMD3<Float>] = [
-        SIMD3<Float>(-50, 0,   0),  // West side
-        SIMD3<Float>(  0, 0, -50),  // North side
-        SIMD3<Float>( 50, 0,   0),  // East side
-        SIMD3<Float>(  0, 0,  50),  // South side
+        SIMD3<Float>(  0, 0, -12),  // North of center → face south
+        SIMD3<Float>(  0, 0,  12),  // South of center → face north
+        SIMD3<Float>(-12, 0,   0),  // West of center  → face east
+        SIMD3<Float>( 12, 0,   0),  // East of center  → face west
     ]
     let spawnHeadings: [Float] = [
-        0,              // West → face +Z (south)
-        -Float.pi / 2,  // North → face -X (west)
-        Float.pi,       // East → face -Z (north)
-        Float.pi / 2,   // South → face +X (east)
+        0,              // North pos → face +Z (south)
+        Float.pi,       // South pos → face -Z (north)
+        Float.pi / 2,   // West pos  → face +X (east)
+        -Float.pi / 2,  // East pos  → face -X (west)
     ]
 
-    private let outerHalf: Float = 70
-    private let innerHalf: Float = 21
-
-    // MARK: - MapProtocol
+    private let outerHalf: Float = 70.0
+    private let innerHalf: Float = 35.0
+    private let gapHalf: Float = 12.0  // gap half-width = 12 → 24-unit gap
 
     func isInBounds(_ position: SIMD3<Float>) -> Bool {
-        let m = Constants.playerRadius + 0.1
-        let x = position.x, z = position.z
-        guard abs(x) < outerHalf - m && abs(z) < outerHalf - m else { return false }
-        // Inner void is a kill zone
-        if abs(x) < innerHalf + m && abs(z) < innerHalf + m { return false }
-        return true
+        let margin = Constants.playerRadius + 0.1
+        return abs(position.x) < outerHalf - margin && abs(position.z) < outerHalf - margin
     }
 
     func buildScene(into rootNode: SCNNode) {
         buildFloor(into: rootNode)
         buildOuterWalls(into: rootNode)
-        buildInnerVoid(into: rootNode)
-        buildGridOverlay(into: rootNode)
+        buildInnerRing(into: rootNode)
+        buildGridLines(into: rootNode)
     }
 
     // MARK: - Floor
 
     private func buildFloor(into root: SCNNode) {
         let floorGeo = SCNFloor()
-        floorGeo.reflectivity = 0.06
-        floorGeo.firstMaterial?.diffuse.contents = UIColor(red: 0.0, green: 0.05, blue: 0.1, alpha: 1)
+        floorGeo.reflectivity = 0.05
+        floorGeo.firstMaterial?.diffuse.contents = UIColor(red: 0.02, green: 0.03, blue: 0.06, alpha: 1)
         root.addChildNode(SCNNode(geometry: floorGeo))
     }
 
-    // MARK: - Outer walls
+    // MARK: - Outer boundary walls (4 sides)
 
     private func buildOuterWalls(into root: SCNNode) {
         let size = outerHalf * 2
-        let wallConfigs: [(Float, Float, Float, Float)] = [
-            // (x, z, eulerY, length)
-            (0,  outerHalf,  0,        size),  // South
-            (0, -outerHalf,  0,        size),  // North
-            ( outerHalf, 0,  .pi / 2,  size),  // East
-            (-outerHalf, 0,  .pi / 2,  size),  // West
+        let wallColor = UIColor(red: 0.0, green: 0.5, blue: 0.9, alpha: 0.5)
+        let emitColor = UIColor(red: 0.0, green: 0.3, blue: 0.8, alpha: 1.0)
+
+        let configs: [(Float, Float, Float, Float)] = [
+            (0,  outerHalf,  0,       size),
+            (0, -outerHalf,  0,       size),
+            ( outerHalf, 0,  .pi / 2, size),
+            (-outerHalf, 0,  .pi / 2, size),
         ]
-        for (x, z, ey, len) in wallConfigs {
-            let wallGeo = SCNBox(width: CGFloat(len), height: CGFloat(Constants.wallHeight),
-                                 length: CGFloat(Constants.wallThickness), chamferRadius: 0)
-            applyWallMaterial(to: wallGeo, color: UIColor(red: 0.0, green: 0.7, blue: 1.0, alpha: 1.0))
-            let wallNode = SCNNode(geometry: wallGeo)
-            wallNode.position = SCNVector3(x, Constants.wallHeight / 2, z)
-            wallNode.eulerAngles.y = ey
-            root.addChildNode(wallNode)
+        for (x, z, ey, len) in configs {
+            addWall(x: x, z: z, eulerY: ey, width: len, depth: Constants.wallThickness,
+                    wallColor: wallColor, emitColor: emitColor, into: root)
         }
     }
 
-    // MARK: - Inner void
+    // MARK: - Inner concentric square ring at ±35, split with 24-unit gaps
 
-    private func buildInnerVoid(into root: SCNNode) {
-        let voidSize = innerHalf * 2
+    private func buildInnerRing(into root: SCNNode) {
+        let wallColor = UIColor(red: 1.0, green: 0.0, blue: 0.8, alpha: 0.55)
+        let emitColor = UIColor(red: 1.0, green: 0.0, blue: 0.7, alpha: 1.0)
 
-        // Dark recessed floor panel for the void
-        let pitGeo = SCNBox(width: CGFloat(voidSize), height: 0.5, length: CGFloat(voidSize), chamferRadius: 0)
-        let pitMat = SCNMaterial()
-        pitMat.diffuse.contents = UIColor(red: 0.15, green: 0.0, blue: 0.0, alpha: 1)
-        pitMat.emission.contents = UIColor(red: 0.4, green: 0.0, blue: 0.0, alpha: 0.5)
-        pitGeo.firstMaterial = pitMat
-        let pitNode = SCNNode(geometry: pitGeo)
-        pitNode.position = SCNVector3(0, -0.4, 0)
-        root.addChildNode(pitNode)
+        // Each side of the inner square is split into two segments with a gap at center.
+        // Segment length = innerHalf - gapHalf = 35 - 12 = 23
+        // Segment center offset = (innerHalf + gapHalf) / 2 = 47/2 = 23.5
+        let segLen = innerHalf - gapHalf          // 23
+        let segCenter = (innerHalf + gapHalf) / 2 // 23.5
 
-        // 4 inner void walls (glowing orange/red danger signal)
-        let wallConfigs: [(Float, Float, Float, Float)] = [
-            (0,  innerHalf,  0,        voidSize),  // South inner wall
-            (0, -innerHalf,  0,        voidSize),  // North inner wall
-            ( innerHalf, 0,  .pi / 2,  voidSize),  // East inner wall
-            (-innerHalf, 0,  .pi / 2,  voidSize),  // West inner wall
-        ]
-        for (x, z, ey, len) in wallConfigs {
-            let wallGeo = SCNBox(width: CGFloat(len), height: CGFloat(Constants.wallHeight),
-                                 length: CGFloat(Constants.wallThickness), chamferRadius: 0)
-            applyWallMaterial(to: wallGeo, color: UIColor(red: 1.0, green: 0.3, blue: 0.0, alpha: 1.0))
-            let wallNode = SCNNode(geometry: wallGeo)
-            wallNode.position = SCNVector3(x, Constants.wallHeight / 2, z)
-            wallNode.eulerAngles.y = ey
-            root.addChildNode(wallNode)
-        }
+        // North inner wall (z = -innerHalf): x∈[-35,-12] and x∈[12,35]
+        addWall(x: -segCenter, z: -innerHalf, eulerY: 0,
+                width: segLen, depth: Constants.wallThickness,
+                wallColor: wallColor, emitColor: emitColor, into: root)
+        addWall(x:  segCenter, z: -innerHalf, eulerY: 0,
+                width: segLen, depth: Constants.wallThickness,
+                wallColor: wallColor, emitColor: emitColor, into: root)
 
-        // Corner danger markers
-        for (sx, sz): (Float, Float) in [(-1, -1), (1, -1), (-1, 1), (1, 1)] {
-            let markerGeo = SCNBox(width: 2, height: CGFloat(Constants.wallHeight + 2), length: 2, chamferRadius: 0.2)
-            let markerMat = SCNMaterial()
-            markerMat.diffuse.contents = UIColor(red: 0.3, green: 0.0, blue: 0.0, alpha: 1)
-            markerMat.emission.contents = UIColor(red: 1.0, green: 0.2, blue: 0.0, alpha: 1.0)
-            markerGeo.firstMaterial = markerMat
-            let markerNode = SCNNode(geometry: markerGeo)
-            markerNode.position = SCNVector3(sx * innerHalf, (Constants.wallHeight + 2) / 2, sz * innerHalf)
-            root.addChildNode(markerNode)
-        }
+        // South inner wall (z = +innerHalf): x∈[-35,-12] and x∈[12,35]
+        addWall(x: -segCenter, z:  innerHalf, eulerY: 0,
+                width: segLen, depth: Constants.wallThickness,
+                wallColor: wallColor, emitColor: emitColor, into: root)
+        addWall(x:  segCenter, z:  innerHalf, eulerY: 0,
+                width: segLen, depth: Constants.wallThickness,
+                wallColor: wallColor, emitColor: emitColor, into: root)
+
+        // West inner wall (x = -innerHalf): z∈[-35,-12] and z∈[12,35]
+        addWall(x: -innerHalf, z: -segCenter, eulerY: 0,
+                width: Constants.wallThickness, depth: segLen,
+                wallColor: wallColor, emitColor: emitColor, into: root)
+        addWall(x: -innerHalf, z:  segCenter, eulerY: 0,
+                width: Constants.wallThickness, depth: segLen,
+                wallColor: wallColor, emitColor: emitColor, into: root)
+
+        // East inner wall (x = +innerHalf): z∈[-35,-12] and z∈[12,35]
+        addWall(x:  innerHalf, z: -segCenter, eulerY: 0,
+                width: Constants.wallThickness, depth: segLen,
+                wallColor: wallColor, emitColor: emitColor, into: root)
+        addWall(x:  innerHalf, z:  segCenter, eulerY: 0,
+                width: Constants.wallThickness, depth: segLen,
+                wallColor: wallColor, emitColor: emitColor, into: root)
     }
 
-    // MARK: - Grid overlay on playable frame
+    // MARK: - Grid lines
 
-    private func buildGridOverlay(into root: SCNNode) {
-        let color = UIColor(red: 0.0, green: 0.5, blue: 0.8, alpha: 0.15)
-        let step: Float = 14
+    private func buildGridLines(into root: SCNNode) {
+        let color = UIColor(red: 0.0, green: 0.4, blue: 0.7, alpha: 0.12)
+        let step: Float = 20.0
         var offset: Float = -outerHalf
         while offset <= outerHalf {
-            // Skip lines inside the void
-            addLine(from: SCNVector3(offset, 0.02, -outerHalf),
-                    to:   SCNVector3(offset, 0.02,  outerHalf),
+            addLine(from: SIMD3<Float>(offset, 0.01, -outerHalf),
+                    to:   SIMD3<Float>(offset, 0.01,  outerHalf),
                     color: color, parent: root)
-            addLine(from: SCNVector3(-outerHalf, 0.02, offset),
-                    to:   SCNVector3( outerHalf, 0.02, offset),
+            addLine(from: SIMD3<Float>(-outerHalf, 0.01, offset),
+                    to:   SIMD3<Float>( outerHalf, 0.01, offset),
                     color: color, parent: root)
             offset += step
         }
     }
 
-    private func addLine(from: SCNVector3, to: SCNVector3, color: UIColor, parent: SCNNode) {
-        let source = SCNGeometrySource(vertices: [from, to])
+    // MARK: - Helpers
+
+    private func addWall(x: Float, z: Float, eulerY: Float, width: Float, depth: Float,
+                         wallColor: UIColor, emitColor: UIColor, into root: SCNNode) {
+        let geo = SCNBox(width: CGFloat(width), height: CGFloat(Constants.wallHeight),
+                         length: CGFloat(depth), chamferRadius: 0)
+        let mat = SCNMaterial()
+        mat.diffuse.contents  = wallColor
+        mat.emission.contents = emitColor
+        mat.transparency = 0.45
+        mat.isDoubleSided = true
+        geo.firstMaterial = mat
+        let node = SCNNode(geometry: geo)
+        node.position = SCNVector3(x, Constants.wallHeight / 2, z)
+        node.eulerAngles.y = eulerY
+        root.addChildNode(node)
+    }
+
+    private func addLine(from a: SIMD3<Float>, to b: SIMD3<Float>, color: UIColor, parent: SCNNode) {
+        let source  = SCNGeometrySource(vertices: [SCNVector3(a.x, a.y, a.z), SCNVector3(b.x, b.y, b.z)])
         let element = SCNGeometryElement(indices: [Int32(0), Int32(1)], primitiveType: .line)
         let geo = SCNGeometry(sources: [source], elements: [element])
         geo.firstMaterial?.diffuse.contents = color
         parent.addChildNode(SCNNode(geometry: geo))
-    }
-
-    private func applyWallMaterial(to geometry: SCNGeometry, color: UIColor) {
-        let mat = SCNMaterial()
-        mat.diffuse.contents = color.withAlphaComponent(0.4)
-        mat.emission.contents = color
-        mat.transparency = 0.5
-        mat.isDoubleSided = true
-        geometry.firstMaterial = mat
     }
 }

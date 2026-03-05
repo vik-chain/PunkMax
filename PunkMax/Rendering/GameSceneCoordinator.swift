@@ -29,6 +29,7 @@ final class GameSceneCoordinator: NSObject, ObservableObject {
     @Published var hudIsBoostActive: Bool = false
     @Published var hudCurrentMap: MapType? = nil
     @Published var hudWinsToWin: Int = 3
+    @Published var hudShowMapPreview: Bool = false
 
     // MARK: - Game state (render thread — single-threaded game loop)
     nonisolated(unsafe) var scene: SCNScene = SCNScene()
@@ -241,7 +242,12 @@ final class GameSceneCoordinator: NSObject, ObservableObject {
         trailRenderer.setup(players: players)
 
         cameraController.snapTo(position: human.state.position, heading: human.state.heading)
-        roundManager.startCountdown()
+        DispatchQueue.main.async { self.hudShowMapPreview = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Constants.mapPreviewDuration) { [weak self] in
+            guard let self else { return }
+            DispatchQueue.main.async { self.hudShowMapPreview = false }
+            self.roundManager.startCountdown()
+        }
     }
 
     // MARK: - Callback wiring
@@ -273,8 +279,9 @@ final class GameSceneCoordinator: NSObject, ObservableObject {
                 DispatchQueue.main.async {
                     self.hudScores = scores
                     self.hudCurrentMap = nextMapType
+                    self.hudShowMapPreview = true
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + Constants.betweenRoundDelay) { [weak self] in
+                DispatchQueue.main.asyncAfter(deadline: .now() + Constants.mapPreviewDuration) { [weak self] in
                     guard let self else { return }
                     self.arenaNode.childNodes.forEach { $0.removeFromParentNode() }
                     nextMap.buildScene(into: self.arenaNode)
@@ -282,6 +289,7 @@ final class GameSceneCoordinator: NSObject, ObservableObject {
                     self.trailRenderer.reset()
                     self.humanEliminated = false
                     self.updatePlayerNodes()
+                    DispatchQueue.main.async { self.hudShowMapPreview = false }
                     self.roundManager.startCountdown()
                 }
             }

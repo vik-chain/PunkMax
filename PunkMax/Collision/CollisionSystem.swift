@@ -18,18 +18,18 @@ final class CollisionSystem {
             let pos = player.state.position
             let elapsed = gracePeriodElapsed[player.id] ?? 0
 
+            // Skip airborne players — no collision while jumping (required for void maps)
+            if player.state.isJumping || pos.y > Constants.trailHeight + 0.5 { continue }
+
             // Wall/boundary check
             if !map.isInBounds(pos) {
                 eliminated.insert(player.id)
                 continue
             }
 
-            // Skip airborne players — no trail collision while jumping
-            if pos.y > Constants.trailHeight + 0.5 { continue }
-
             // Trail collision — check all playerIDs in the neighborhood.
             // Checking all (not just first) prevents a self-trail hit from hiding an enemy trail.
-            let hitOwners = grid.queryNeighborhood(pos, radius: 2)
+            let hitOwners = grid.queryNeighborhood(pos, radius: 3)
             for hitOwner in hitOwners {
                 if hitOwner == player.id {
                     if elapsed > Constants.gracePeriodSelf {

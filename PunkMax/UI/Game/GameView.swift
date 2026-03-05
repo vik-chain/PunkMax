@@ -102,6 +102,11 @@ struct HUDView: View {
                         .padding(.bottom, 14)
                 }
             }
+
+            // Map preview splash (shown before each round)
+            if coordinator.hudShowMapPreview {
+                mapPreviewOverlay
+            }
         }
     }
 
@@ -171,28 +176,33 @@ struct HUDView: View {
     }
 
     private var countdownDisplay: some View {
-        VStack(spacing: 8) {
+        Text("\(coordinator.hudCountdown)")
+            .font(.system(size: 96, weight: .black, design: .monospaced))
+            .foregroundColor(.cyan)
+            .neonGlow(color: .cyan, radius: 24)
+            .animation(.easeOut(duration: 0.3), value: coordinator.hudCountdown)
+    }
+
+    private var mapPreviewOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.88).ignoresSafeArea()
             if let mapType = coordinator.hudCurrentMap {
-                VStack(spacing: 6) {
+                VStack(spacing: 14) {
                     Image(systemName: mapType.iconName)
-                        .font(.system(size: 36))
+                        .font(.system(size: 60))
                         .foregroundColor(.cyan)
                     Text(mapType.displayName.uppercased())
-                        .font(.system(size: 20, weight: .black, design: .monospaced))
+                        .font(.system(size: 28, weight: .black, design: .monospaced))
                         .foregroundColor(.cyan)
-                        .neonGlow(color: .cyan, radius: 6)
+                        .neonGlow(color: .cyan, radius: 8)
                     Text(mapType.description)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundColor(.cyan.opacity(0.6))
+                        .font(.system(size: 13, design: .monospaced))
+                        .foregroundColor(.cyan.opacity(0.65))
                 }
+                .multilineTextAlignment(.center)
             }
-            Text("\(coordinator.hudCountdown)")
-                .font(.system(size: 72, weight: .black, design: .monospaced))
-                .foregroundColor(.cyan)
-                .neonGlow(color: .cyan, radius: 20)
-                .animation(.easeOut(duration: 0.3), value: coordinator.hudCountdown)
         }
-        .multilineTextAlignment(.center)
+        .transition(.opacity.animation(.easeInOut(duration: 0.3)))
     }
 }
 

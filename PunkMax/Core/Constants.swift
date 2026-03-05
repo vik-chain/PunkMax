@@ -41,6 +41,7 @@ enum Constants {
     static let roundDuration: TimeInterval = 120.0
     static let winsToWin: Int = 3
     static let betweenRoundDelay: TimeInterval = 3.0
+    static let mapPreviewDuration: TimeInterval = 2.0
 
     // Camera — overhead follow cam (~42° down angle)
     static let cameraHeight: Float      = 20.0  // world Y above player ground pos
