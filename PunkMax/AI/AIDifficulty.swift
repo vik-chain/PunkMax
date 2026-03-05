@@ -40,7 +40,7 @@ enum AIDifficulty: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .easy:   return 6
         case .medium: return 16
-        case .hard:   return 30
+        case .hard:   return 16   // satisfiable in 22-unit arms (Map C)
         }
     }
 

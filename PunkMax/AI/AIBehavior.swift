@@ -18,7 +18,7 @@ struct AIBehavior {
         let numSteps = max(1, Int(maxUnits / step))
         for i in 1...numSteps {
             let testPos = position + fwd * (step * Float(i))
-            if !map.isInBounds(testPos) || grid.queryNeighborhood(testPos, radius: 1) != nil {
+            if !map.isInBounds(testPos) || !grid.queryNeighborhood(testPos, radius: 1).isEmpty {
                 return step * Float(i - 1)
             }
         }
@@ -40,7 +40,7 @@ struct AIBehavior {
         for i in 1...numSteps {
             let testPos = position + fwd * (step * Float(i))
             if !map.isInBounds(testPos) { return false }   // boundary — jumping won't help
-            if grid.queryNeighborhood(testPos, radius: 1) != nil { return true }
+            if !grid.queryNeighborhood(testPos, radius: 1).isEmpty { return true }
         }
         return false
     }
@@ -71,7 +71,7 @@ struct AIBehavior {
             let key = ix &* 73856093 ^ iz
             guard visited.insert(key).inserted else { continue }
             guard map.isInBounds(pos),
-                  grid.queryNeighborhood(pos, radius: 2) == nil else { continue }
+                  grid.queryNeighborhood(pos, radius: 2).isEmpty else { continue }
             count += 1
             for d in dirs { queue.append(pos + d) }
         }

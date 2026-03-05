@@ -53,6 +53,7 @@ final class TrailMeshBuilder {
 
             if i > 0 {
                 let prev4 = baseIndex - 4
+                // Bottom face omitted intentionally — never visible from overhead camera
                 // Top face quad: prev top-left, prev top-right, cur top-left, cur top-right
                 indices.append(contentsOf: [
                     prev4 + 2, prev4 + 3, baseIndex + 2,

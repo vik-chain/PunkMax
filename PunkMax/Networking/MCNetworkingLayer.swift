@@ -15,6 +15,9 @@ final class MCNetworkingLayer: NSObject, NetworkingLayer {
     private var incomingQueue: [InputSnapshot] = []
     private let queueLock = NSLock()
 
+    /// Advertiser is always the host in LAN mode
+    var isHost: Bool = true
+
     var onPeerConnected: (() -> Void)?
     var onPeerDisconnected: (() -> Void)?
 

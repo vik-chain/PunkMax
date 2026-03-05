@@ -20,9 +20,9 @@ enum Constants {
     static let trailHeight: Float = 2.0
     static let minSegmentLength: Float = 0.15
     static let maxTrailPoints: Int = 10_000
-    static let gracePeriodSelf: TimeInterval = 0.0   // queue-based head exclusion replaces time-based self-collision grace
+    static let gracePeriodSelf: TimeInterval = 0.0   // unused: safeTrailHeadCount queue handles self-collision instead
     static let gracePeriodOther: TimeInterval = 0.5  // 0.5s = ~11 units at speed 22; was 2.0
-    static let safeTrailHeadCount: Int = 15          // ~2.25 units excluded from grid; was 30
+    static let safeTrailHeadCount: Int = 8           // ~3 units excluded — enough to avoid false self-collision after turns
 
     // Jump
     static let jumpHeight: Float        = 8.0   // peak Y above surface

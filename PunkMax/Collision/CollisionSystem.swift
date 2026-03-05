@@ -27,17 +27,19 @@ final class CollisionSystem {
             // Skip airborne players — no trail collision while jumping
             if pos.y > Constants.trailHeight + 0.5 { continue }
 
-            // Trail collision (neighborhood query)
-            if let hitOwner = grid.queryNeighborhood(pos, radius: 2) {
-                // Self-collision only allowed after grace period
+            // Trail collision — check all playerIDs in the neighborhood.
+            // Checking all (not just first) prevents a self-trail hit from hiding an enemy trail.
+            let hitOwners = grid.queryNeighborhood(pos, radius: 2)
+            for hitOwner in hitOwners {
                 if hitOwner == player.id {
                     if elapsed > Constants.gracePeriodSelf {
                         eliminated.insert(player.id)
+                        break
                     }
                 } else {
-                    // Other player's trail — allowed after shorter grace period
                     if elapsed > Constants.gracePeriodOther {
                         eliminated.insert(player.id)
+                        break
                     }
                 }
             }

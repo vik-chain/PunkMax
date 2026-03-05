@@ -107,11 +107,12 @@ struct HUDView: View {
 
     private var scoreBar: some View {
         HStack(spacing: 10) {
-            ForEach(0..<4, id: \.self) { i in
+            ForEach(0..<coordinator.hudScores.count, id: \.self) { i in
                 PlayerScoreChip(
                     index: i,
                     wins: i < coordinator.hudScores.count ? coordinator.hudScores[i] : 0,
-                    isHuman: i == 0
+                    isHuman: i == 0,
+                    winsToWin: coordinator.hudWinsToWin
                 )
             }
             Spacer()
@@ -170,11 +171,28 @@ struct HUDView: View {
     }
 
     private var countdownDisplay: some View {
-        Text("\(coordinator.hudCountdown)")
-            .font(.system(size: 96, weight: .black, design: .monospaced))
-            .foregroundColor(.cyan)
-            .neonGlow(color: .cyan, radius: 24)
-            .animation(.easeOut(duration: 0.3), value: coordinator.hudCountdown)
+        VStack(spacing: 8) {
+            if let mapType = coordinator.hudCurrentMap {
+                VStack(spacing: 6) {
+                    Image(systemName: mapType.iconName)
+                        .font(.system(size: 36))
+                        .foregroundColor(.cyan)
+                    Text(mapType.displayName.uppercased())
+                        .font(.system(size: 20, weight: .black, design: .monospaced))
+                        .foregroundColor(.cyan)
+                        .neonGlow(color: .cyan, radius: 6)
+                    Text(mapType.description)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(.cyan.opacity(0.6))
+                }
+            }
+            Text("\(coordinator.hudCountdown)")
+                .font(.system(size: 72, weight: .black, design: .monospaced))
+                .foregroundColor(.cyan)
+                .neonGlow(color: .cyan, radius: 20)
+                .animation(.easeOut(duration: 0.3), value: coordinator.hudCountdown)
+        }
+        .multilineTextAlignment(.center)
     }
 }
 
@@ -184,6 +202,7 @@ struct PlayerScoreChip: View {
     let index: Int
     let wins: Int
     let isHuman: Bool
+    let winsToWin: Int
 
     private var chipColor: Color {
         Color(uiColor: Constants.playerColors[index % Constants.playerColors.count])
@@ -199,7 +218,7 @@ struct PlayerScoreChip: View {
                 .foregroundColor(chipColor)
             // Win pips
             HStack(spacing: 3) {
-                ForEach(0..<Constants.winsToWin, id: \.self) { w in
+                ForEach(0..<winsToWin, id: \.self) { w in
                     Circle()
                         .fill(w < wins ? chipColor : chipColor.opacity(0.2))
                         .frame(width: 6, height: 6)

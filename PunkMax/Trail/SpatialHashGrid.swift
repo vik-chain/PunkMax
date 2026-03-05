@@ -17,6 +17,7 @@ final class SpatialHashGrid {
 
     func insert(_ point: SIMD3<Float>, playerID: PlayerID) {
         let key = hashKey(for: point)
+        // Note: same-cell trail points overwrite; in practice radius:2 queries in CollisionSystem compensate for this
         grid[key] = playerID
     }
 
@@ -24,17 +25,20 @@ final class SpatialHashGrid {
         grid[hashKey(for: point)]
     }
 
-    func queryNeighborhood(_ point: SIMD3<Float>, radius: Int = 1) -> PlayerID? {
+    /// Returns ALL distinct playerIDs found in the (2*radius+1)² cell neighborhood.
+    /// Checking all hits prevents a self-trail hit from hiding a nearby enemy trail.
+    func queryNeighborhood(_ point: SIMD3<Float>, radius: Int = 1) -> Set<PlayerID> {
+        var found = Set<PlayerID>()
         let cx = Int(floor(point.x / cellSize))
         let cz = Int(floor(point.z / cellSize))
         for dx in -radius...radius {
             for dz in -radius...radius {
                 if let id = grid[HashKey(x: cx + dx, z: cz + dz)] {
-                    return id
+                    found.insert(id)
                 }
             }
         }
-        return nil
+        return found
     }
 
     func clear() {

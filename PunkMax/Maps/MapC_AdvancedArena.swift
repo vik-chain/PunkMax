@@ -10,10 +10,10 @@ final class MapC_AdvancedArena: MapProtocol {
 
     // 4 spawn points at inner section of arms 0, 5, 1, 3 (~60% of arm length from hub)
     let spawnPoints: [SIMD3<Float>] = [
-        SIMD3<Float>(  0,   0,  40),   // arm 0 (south)
-        SIMD3<Float>(-35,   0,  20),   // arm 5 (south-west)
-        SIMD3<Float>( 35,   0,  20),   // arm 1 (south-east)
-        SIMD3<Float>(  0,   0, -40),   // arm 3 (north)
+        SIMD3<Float>(  0,   0,  65),   // arm 0 (south)
+        SIMD3<Float>(-56,   0,  32),   // arm 5 (south-west)
+        SIMD3<Float>( 56,   0,  32),   // arm 1 (south-east)
+        SIMD3<Float>(  0,   0, -65),   // arm 3 (north)
     ]
     let spawnHeadings: [Float] = [
         Float.pi,         // south → face north
@@ -23,12 +23,12 @@ final class MapC_AdvancedArena: MapProtocol {
     ]
 
     // Hub geometry
-    private let hubRadius: Float  = 15.0
+    private let hubRadius: Float  = 22.0   // was 15
     private let hubHeight: Float  = 3.0
 
     // Arm geometry
-    private let armLength: Float  = 40.0
-    private let armWidth: Float   = 16.0
+    private let armLength: Float  = 70.0   // was 40
+    private let armWidth: Float   = 22.0   // was 16
     private let armHeight: Float  = 1.5
     private let armCount: Int     = 6
     private let vortexTwistDeg: Float = 15.0
@@ -59,7 +59,7 @@ final class MapC_AdvancedArena: MapProtocol {
 
     func isInBounds(_ position: SIMD3<Float>) -> Bool {
         let dist2D = sqrt(position.x * position.x + position.z * position.z)
-        if dist2D < hubRadius + 1.0 { return true }
+        if dist2D < hubRadius + 2.0 { return true }
         for i in 0..<armCount {
             if isOnArm(i, position: position) { return true }
         }
@@ -218,7 +218,7 @@ final class MapC_AdvancedArena: MapProtocol {
         let sinA = sin(-rotAngle)
         let localX = dx * cosA - dz * sinA
         let localZ = dx * sinA + dz * cosA
-        return abs(localX) < armWidth / 2 + 0.5 && abs(localZ) < armLength / 2 + 0.5
+        return abs(localX) < armWidth / 2 - Constants.playerRadius && abs(localZ) < armLength / 2 + 1.0
     }
 
     // MARK: - Shared helpers

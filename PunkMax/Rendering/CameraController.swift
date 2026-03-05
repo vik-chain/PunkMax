@@ -50,8 +50,6 @@ final class CameraController {
         pointAt(position + fwd * Constants.cameraLookAhead)
     }
 
-    func freeze() {}
-
     // MARK: - Private
 
     private func pointAt(_ target: SIMD3<Float>) {

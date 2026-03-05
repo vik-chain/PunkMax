@@ -2,6 +2,17 @@ import SceneKit
 import UIKit
 import Combine
 
+// Shuffled no-repeat deck for map rotation.
+private struct MapDeck {
+    private var remaining: [MapType] = []
+    init() { refill() }
+    mutating func refill() { remaining = MapType.allCases.shuffled() }
+    mutating func drawNext() -> MapType {
+        if remaining.isEmpty { refill() }
+        return remaining.removeFirst()
+    }
+}
+
 // GameSceneCoordinator bridges SceneKit's render thread and SwiftUI.
 // Game state is accessed from the render thread (nonisolated(unsafe) opts out of MainActor).
 // @Published properties for HUD are updated via DispatchQueue.main.async.
@@ -16,12 +27,16 @@ final class GameSceneCoordinator: NSObject, ObservableObject {
     @Published var hudJumpCharge: Float = 1.0         // human player jump charge (0...1)
     @Published var hudBoostCharge: Float = 1.0        // human player boost charge (0...1)
     @Published var hudIsBoostActive: Bool = false
+    @Published var hudCurrentMap: MapType? = nil
+    @Published var hudWinsToWin: Int = 3
 
     // MARK: - Game state (render thread — single-threaded game loop)
     nonisolated(unsafe) var scene: SCNScene = SCNScene()
     nonisolated(unsafe) var engine: GameEngine
     nonisolated(unsafe) var matchManager: MatchManager = MatchManager()
     nonisolated(unsafe) var roundManager: RoundManager!
+    nonisolated(unsafe) private var arenaNode: SCNNode = SCNNode()
+    nonisolated(unsafe) private var mapDeck = MapDeck()
     nonisolated(unsafe) private var activeNetworkLayer: (any NetworkingLayer)?
     nonisolated(unsafe) private var remotePlayer: RemotePlayer?
 
@@ -49,11 +64,18 @@ final class GameSceneCoordinator: NSObject, ObservableObject {
     // MARK: - Configure for a game session
 
     nonisolated func configure(with config: GameConfig, networkLayer: (any NetworkingLayer)? = nil) {
-        let map = MapFactory.make(mapType: config.mapType)
-        engine = GameEngine(map: map)
+        mapDeck = MapDeck()
+        let firstMap = MapFactory.make(mapType: mapDeck.drawNext())
+        engine = GameEngine(map: firstMap)
         roundManager = RoundManager(engine: engine)
-        matchManager.reset()
+        matchManager = MatchManager(winsToWin: config.matchLength.winsToWin)
         lastUpdateTime = 0
+        let firstMapType = firstMap.mapType
+        let winsToWin = config.matchLength.winsToWin
+        DispatchQueue.main.async {
+            self.hudCurrentMap = firstMapType
+            self.hudWinsToWin = winsToWin
+        }
 
         // Use pre-connected layer from connecting screen if provided
         if let networkLayer {
@@ -104,7 +126,7 @@ final class GameSceneCoordinator: NSObject, ObservableObject {
         if cameraController == nil {
             cameraController = CameraController(scene: scene)
         } else {
-            // Node was removed by configure()'s childNodes clear — re-add it
+            // Camera node is removed with childNodes.forEach removeAll; re-add here without recreating the CameraController
             scene.rootNode.addChildNode(cameraController.cameraNode)
         }
         scene.background.contents = UIColor.black
@@ -113,7 +135,7 @@ final class GameSceneCoordinator: NSObject, ObservableObject {
     nonisolated private func buildMatch(config: GameConfig) {
         let map = engine.map
 
-        let arenaNode = SCNNode()
+        arenaNode = SCNNode()
         arenaNode.name = "arena"
         map.buildScene(into: arenaNode)
         scene.rootNode.addChildNode(arenaNode)
@@ -133,22 +155,47 @@ final class GameSceneCoordinator: NSObject, ObservableObject {
 
         if config.multiplayerMode != .none {
             // Slot 1: remote human player driven by network
+            // Online mode: pure 1v1 — no AI bots; host = index 0, joiner = index 1
+            let isOnline = config.multiplayerMode == .online
+            let humanSlot  = isOnline && activeNetworkLayer?.isHost == false ? 1 : 0
+            let remoteSlot = humanSlot == 0 ? 1 : 0
+
+            // Rebuild human at correct slot if online joiner
+            if humanSlot == 1 {
+                let joinerHuman = HumanPlayer(
+                    spawnPoint: spawnPoints[1 % spawnPoints.count],
+                    spawnHeading: spawnHeadings[1 % spawnHeadings.count],
+                    color: Constants.playerColors[1]
+                )
+                humanPlayer = joinerHuman
+                newPlayers = [joinerHuman]
+            }
+
             let remote = RemotePlayer(
-                spawnPoint: spawnPoints[1 % spawnPoints.count],
-                spawnHeading: spawnHeadings[1 % spawnHeadings.count],
-                color: Constants.playerColors[1 % Constants.playerColors.count]
+                spawnPoint: spawnPoints[remoteSlot % spawnPoints.count],
+                spawnHeading: spawnHeadings[remoteSlot % spawnHeadings.count],
+                color: Constants.playerColors[remoteSlot % Constants.playerColors.count]
             )
             remotePlayer = remote
-            newPlayers.append(remote)
-            // Slots 2–3: AI
-            for i in 2..<4 {
-                newPlayers.append(AIPlayer(
-                    spawnPoint: spawnPoints[i % spawnPoints.count],
-                    spawnHeading: spawnHeadings[i % spawnHeadings.count],
-                    color: Constants.playerColors[i % Constants.playerColors.count],
-                    difficulty: config.difficulty
-                ))
+
+            if humanSlot == 0 {
+                newPlayers.append(remote)
+            } else {
+                newPlayers.insert(remote, at: 0)
             }
+
+            // Local mode: add AI bots for slots 2–3
+            if !isOnline {
+                for i in 2..<4 {
+                    newPlayers.append(AIPlayer(
+                        spawnPoint: spawnPoints[i % spawnPoints.count],
+                        spawnHeading: spawnHeadings[i % spawnHeadings.count],
+                        color: Constants.playerColors[i % Constants.playerColors.count],
+                        difficulty: config.difficulty
+                    ))
+                }
+            }
+
             // Wire transport — use pre-connected layer if already set by connecting screen
             if activeNetworkLayer == nil {
                 switch config.multiplayerMode {
@@ -221,10 +268,17 @@ final class GameSceneCoordinator: NSObject, ObservableObject {
                     self.onMatchEnded?(stats)
                 }
             } else {
-                DispatchQueue.main.async { self.hudScores = scores }
+                let nextMap = MapFactory.make(mapType: self.mapDeck.drawNext())
+                let nextMapType = nextMap.mapType
+                DispatchQueue.main.async {
+                    self.hudScores = scores
+                    self.hudCurrentMap = nextMapType
+                }
                 DispatchQueue.main.asyncAfter(deadline: .now() + Constants.betweenRoundDelay) { [weak self] in
                     guard let self else { return }
-                    self.engine.reset()
+                    self.arenaNode.childNodes.forEach { $0.removeFromParentNode() }
+                    nextMap.buildScene(into: self.arenaNode)
+                    self.engine.reset(newMap: nextMap)
                     self.trailRenderer.reset()
                     self.humanEliminated = false
                     self.updatePlayerNodes()

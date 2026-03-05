@@ -2,6 +2,28 @@ import Foundation
 
 typealias PlayerID = UUID
 
+enum MatchLength: String, CaseIterable, Codable, Identifiable {
+    case single  = "Single Game"
+    case bestOf3 = "Best of 3"
+    case bestOf5 = "Best of 5"
+
+    var id: String { rawValue }
+    var winsToWin: Int {
+        switch self {
+        case .single:  return 1
+        case .bestOf3: return 2
+        case .bestOf5: return 3
+        }
+    }
+    var description: String {
+        switch self {
+        case .single:  return "One round decides it all."
+        case .bestOf3: return "First to 2 wins."
+        case .bestOf5: return "First to 3 wins."
+        }
+    }
+}
+
 enum AppScreen: Equatable {
     case start
     case mapSelect
@@ -17,7 +39,7 @@ enum MultiplayerMode: Equatable {
 }
 
 struct GameConfig: Equatable {
-    let mapType: MapType
+    let matchLength: MatchLength
     let difficulty: AIDifficulty
     let multiplayerMode: MultiplayerMode
 }

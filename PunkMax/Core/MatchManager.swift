@@ -7,7 +7,11 @@ final class MatchManager: ObservableObject {
     private(set) var matchStartTime: Date = Date()
     private(set) var champion: PlayerID?
 
-    let winsToWin: Int = Constants.winsToWin
+    let winsToWin: Int
+
+    init(winsToWin: Int = Constants.winsToWin) {
+        self.winsToWin = winsToWin
+    }
 
     var isMatchOver: Bool { champion != nil }
 
@@ -26,9 +30,9 @@ final class MatchManager: ObservableObject {
 
     func buildStats(players: [any PlayerProtocol]) -> MatchStats {
         let totalDuration = Date().timeIntervalSince(matchStartTime)
-        // Ensure every player has an entry even with 0 wins
-        var fullWinCounts = winCounts
-        for p in players { fullWinCounts[p.id] = fullWinCounts[p.id, default: 0] }
+        // Ensure every player has an entry, even with 0 wins
+        var fullWinCounts: [PlayerID: Int] = [:]
+        for p in players { fullWinCounts[p.id] = winCounts[p.id, default: 0] }
         var trailLengths: [PlayerID: Float] = [:]
         var avgSurvivalTimes: [PlayerID: TimeInterval] = [:]
         for player in players {

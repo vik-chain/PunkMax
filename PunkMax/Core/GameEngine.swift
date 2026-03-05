@@ -61,7 +61,7 @@ final class GameEngine {
             let intent = player.inputSource.turnIntent
             let prevIntent = lastIntents[player.id] ?? .none
 
-            // Snap 90° turn on leading edge of intent (none → left/right)
+            // Snap 90° turn on intent rising edge (none → left/right transition only)
             if intent != .none && prevIntent == .none {
                 switch intent {
                 case .left:  player.state.heading -= Constants.snapTurnAngle
@@ -223,12 +223,8 @@ final class GameEngine {
             onRoundEnd?(.winner(alive[0].id))
             stop()
         } else if roundTime >= Constants.roundDuration {
-            // Timeout: surviving player with most trail wins; tie if equal
-            if alive.count == 1 {
-                onRoundEnd?(.winner(alive[0].id))
-            } else {
-                onRoundEnd?(.tie)
-            }
+            // Timeout: survivors ≥2 means tie; count==1 case already handled above
+            onRoundEnd?(.tie)
             stop()
         }
     }
